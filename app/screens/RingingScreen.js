@@ -1,28 +1,363 @@
-import React from 'react';
+import React, {useState, useEffect} from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  Button
+  Pressable,
+  Platform
 } from 'react-native';
+import DawnAlarm from '../../modules/dawn-alarm/src';
 
-export default function RingingScreen({alarmId, onDismiss}) {
+const COLORS = {
+  red: '#F44336',
+  blue: '#2196F3',
+  green: '#4CAF50',
+  yellow: '#FFC107'
+};
+
+const COLOR_NAMES = Object.keys(COLORS);
+
+const PUZZLE_TIMEOUT_MS = 130 * 1000;
+
+function getRandomColor() {
+  return COLOR_NAMES[
+    Math.floor(Math.random() * COLOR_NAMES.length)
+  ];
+}
+
+export default function RingingScreen({
+  alarmId,
+  onDismiss,
+  onTryAgain
+}) {
+  const [sequence, setSequence] = useState(
+    () => Array.from({length: 4}, getRandomColor)
+  );
+
+  const [userInput, setUserInput] = useState([]);
+  const [phase, setPhase] = useState('intro');
+  const [activeColor, setActiveColor] = useState(null);
+  const [message, setMessage] = useState('Watch the sequence carefully.');
+  const [timeRemaining, setTimeRemaining] = useState(PUZZLE_TIMEOUT_MS);
+  const [timerKey, setTimerKey] = useState(0);
+  const [attempts, setAttempts] = useState(1);
+  const [countdownDuration, setCountdownDuration] = useState(PUZZLE_TIMEOUT_MS);
+  const [hasPlayedIntro, setHasPlayedIntro] = useState(false);
+
+  // Read the actual remaining time from Android's alarm timeout.
+  useEffect(() => {
+    // Fallback timer for platforms without the native Android timer.
+    const fallbackDeadline = Date.now() + countdownDuration;
+
+    const updateCountdown = () => {
+      let remaining;
+
+      if (Platform.OS === 'android') {
+        remaining = DawnAlarm.getPuzzleTimeRemaining(
+          alarmId || 'manual'
+        );
+      } else {
+        remaining = Math.max(
+          0,
+          fallbackDeadline - Date.now()
+        );
+      }
+
+      setTimeRemaining(remaining);
+    };
+
+    updateCountdown();
+
+    const timer = setInterval(updateCountdown, 250);
+
+    return () => clearInterval(timer);
+  }, [timerKey, alarmId, countdownDuration]);
+
+  // Handle the countdown reaching zero.
+  useEffect(() => {
+    if (
+      timeRemaining <= 0 &&
+      phase !== 'complete' &&
+      phase !== 'expired'
+    ) {
+      setActiveColor(null);
+      setPhase('expired');
+    }
+  }, [timeRemaining, phase]);
+
+  // Display the introduction only once.
+  useEffect(() => {
+    if (hasPlayedIntro) return;
+
+    const timers = [];
+
+    timers.push(
+      setTimeout(() => {
+        setPhase('ready');
+      }, 5500)
+    );
+
+    timers.push(
+      setTimeout(() => {
+        setPhase('set');
+      }, 7000)
+    );
+
+    timers.push(
+      setTimeout(() => {
+        setPhase('play');
+      }, 8500)
+    );
+
+    timers.push(
+      setTimeout(() => {
+        setPhase('showing');
+        setHasPlayedIntro(true);
+      }, 10000)
+    );
+
+    return () => {
+      timers.forEach(clearTimeout);
+    };
+  }, [hasPlayedIntro]);
+
+  // Play the colour sequence.
+  useEffect(() => {
+    if (phase !== 'showing') return;
+
+    setActiveColor(null);
+    setMessage('Watch the sequence carefully.');
+
+    const timers = [];
+
+    sequence.forEach((color, index) => {
+      const startTime = index * 800 + 300;
+
+      timers.push(
+        setTimeout(() => {
+          setActiveColor(color);
+        }, startTime)
+      );
+
+      timers.push(
+        setTimeout(() => {
+          setActiveColor(null);
+        }, startTime + 500)
+      );
+    });
+
+    // Allow the player to start tapping after the sequence.
+    timers.push(
+      setTimeout(() => {
+        setPhase('input');
+        setMessage('Your turn! Repeat the sequence.');
+      }, sequence.length * 800 + 300)
+    );
+
+    return () => {
+      timers.forEach(clearTimeout);
+    };
+  }, [phase, sequence]);
+
+  // Replay the sequence after an incorrect answer.
+  useEffect(() => {
+    if (phase !== 'error') return;
+
+    setMessage('Incorrect! Watch the sequence again.');
+
+    const timer = setTimeout(() => {
+      setPhase('showing');
+    }, 1200);
+
+    return () => clearTimeout(timer);
+  }, [phase]);
+
+  const handleColorPress = (color) => {
+    if (phase !== 'input') return;
+
+    const nextInput = [...userInput, color];
+    setUserInput(nextInput);
+
+    // Check whether the selected colour is correct.
+    if (sequence[nextInput.length - 1] !== color) {
+      setUserInput([]);
+      setPhase('error');
+      return;
+    }
+
+    // Check whether the entire sequence was completed.
+    if (nextInput.length === sequence.length) {
+
+      // Six correct colours completes the puzzle.
+      if (sequence.length >= 6) {
+        setPhase('complete');
+        onDismiss();
+        return;
+      }
+
+      // Add one new colour for the next round.
+      const nextSequence = [...sequence, getRandomColor()];
+
+      setSequence(nextSequence);
+      setUserInput([]);
+      setPhase('showing');
+    }
+  };
+
+  const handleTryAgain = () => {
+    const restarted = onTryAgain();
+
+    if (!restarted) return;
+    setAttempts(previous => previous + 1);
+
+    // Reset the puzzle to four random colours.
+    setSequence(
+      Array.from({length: 4}, getRandomColor)
+    );
+
+    setUserInput([]);
+    setActiveColor(null);
+    setMessage('Watch the sequence carefully.');
+
+    // Reset the countdown and introduction.
+    setTimeRemaining(120 * 1000);
+    setPhase('showing');
+    setTimerKey(previous => previous + 1);
+    setCountdownDuration(120 * 1000);
+  };
+
+  const minutes = Math.floor(timeRemaining / 60000);
+  const seconds = Math.floor((timeRemaining % 60000) / 1000);
+
+  const formattedTime =
+    `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>WAKE UP!</Text>
+      {!['intro', 'ready', 'set', 'play'].includes(phase) && (
+        <Text style={styles.timerLabel}>
+          TIME REMAINING
+        </Text>
+      )}
 
-      <Text style={styles.message}>
-        Complete your puzzle to dismiss the alarm.
+      {!['intro', 'ready', 'set', 'play'].includes(phase) && (
+        <Text style={[
+          styles.timer,
+          timeRemaining <= 10000 && styles.timerWarning
+        ]}>
+          {formattedTime}
+        </Text>
+      )}
+
+      <Text style={styles.title}>
+        MEMORY SEQUENCE
       </Text>
 
-      <Text style={styles.placeholder}>
-        Puzzle components will go here.
-      </Text>
+      {phase === 'expired' && (
+        <View style={styles.expiredContainer}>
+          <Text style={styles.expiredTitle}>
+            TIME'S UP!
+          </Text>
 
-      <Button
-        title="GO HOME"
-        onPress={onDismiss}
-      />
+          <Text style={styles.expiredMessage}>
+            You ran out of time. Try the puzzle again!
+          </Text>
+
+          <Pressable
+            onPress={handleTryAgain}
+            style={({pressed}) => [
+                    styles.tryAgainButton,
+                    {backgroundColor: pressed ? '#3c743e' : '#4CAF50'}
+                ]}
+          >
+            <Text style={styles.tryAgainText}>
+              TRY AGAIN
+            </Text>
+          </Pressable>
+        </View>
+      )}
+
+      {phase === 'intro' && (
+        <Text style={styles.countdown}>Tap the colours in the correct order.</Text>
+      )}
+
+      {phase === 'ready' && (
+        <Text style={styles.countdown}>READY</Text>
+      )}
+
+      {phase === 'set' && (
+        <Text style={styles.countdown}>SET</Text>
+      )}
+
+      {phase === 'play' && (
+        <Text style={styles.countdown}>PLAY!</Text>
+      )}
+
+      {!['intro', 'ready', 'set', 'play', 'expired'].includes(phase) && (
+        <Text style={styles.attemptCounter}>
+          ATTEMPT {attempts}
+        </Text>
+      )}
+
+      {!['intro', 'ready', 'set', 'play', 'expired'].includes(phase) && (
+        <Text style={styles.progress}>
+          LEVEL {sequence.length - 3}
+        </Text>
+      )}
+      
+      {!['intro', 'ready', 'set', 'play', 'expired'].includes(phase) && (
+        <Text style={styles.message}>
+          {message}
+        </Text>
+      )}
+      
+      {!['intro', 'ready', 'set', 'play', 'expired'].includes(phase) && (
+        <View style={styles.buttonGrid}>
+          {COLOR_NAMES.map((color) => {
+            const isActive = activeColor === color;
+
+            return (
+              <Pressable
+                key={color}
+                onPress={() => handleColorPress(color)}
+                disabled={phase !== 'input'}
+                accessibilityLabel={`${color} button`}
+                style={({pressed}) => [
+                  styles.colorButton,
+                  {
+                    backgroundColor: pressed
+                      ? COLORS[color] + '99'
+                      : COLORS[color],
+
+                    opacity:
+                      phase === 'showing'
+                        ? (isActive ? 1 : 0.4)
+                        : phase === 'input'
+                          ? 1
+                          : 0.6,
+
+                    transform: [
+                      {scale: isActive ? 1.08 : pressed ? 0.95 : 1}
+                    ],
+
+                    borderColor: pressed ? '#FFFFFF' : 'transparent'
+                  }
+                ]}
+              >
+                <Text style={styles.buttonText}>
+                  {color.toUpperCase()}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
+      <Text style={styles.inputProgress}>
+        {phase === 'input'
+          ? `${userInput.length} / ${sequence.length}`
+          : ''}
+      </Text>
     </View>
   );
 }
@@ -33,23 +368,107 @@ const styles = StyleSheet.create({
     backgroundColor: '#000000',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 25
+    padding: 35
   },
   title: {
     color: '#FFFFFF',
-    fontSize: 42,
+    fontSize: 36,
+    fontWeight: 'bold',
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+  timerLabel: {
+    color: '#888888',
+    fontSize: 12,
+    letterSpacing: 2
+  },
+  timer: {
+    color: '#FFFFFF',
+    fontSize: 20,
+    fontWeight: 'bold',
+    marginBottom: 10
+  },
+  timerWarning: {
+    color: '#F44336'
+  },
+  countdown: {
+    color: '#888888',
+    fontSize: 30,
+    textAlign: 'center'
+  },
+  progress: {
+    color: '#FFFFFF',
+    fontSize: 20,
+    fontWeight: 'bold',
+    marginBottom: 20
+  },
+  message: {
+    color: '#CCCCCC',
+    fontSize: 16,
+    textAlign: 'center',
+    minHeight: 45
+  },
+  buttonGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    maxWidth: 300
+  },
+  colorButton: {
+    width: 125,
+    height: 125,
+    borderRadius: 22,
+    borderWidth: 4,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+    margin: 9
+  },
+  buttonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: 'bold',
+    letterSpacing: 1
+  },
+  inputProgress: {
+    color: '#888888',
+    fontSize: 14,
+    marginTop: 15
+  },
+  expiredContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 20,
+    width: '100%'
+  },
+  expiredTitle: {
+    color: '#F44336',
+    fontSize: 36,
     fontWeight: 'bold',
     marginBottom: 15
   },
-  message: {
-    color: '#AAAAAA',
+  expiredMessage: {
+    color: '#CCCCCC',
     fontSize: 16,
     textAlign: 'center',
-    marginBottom: 40
+    marginBottom: 30
   },
-  placeholder: {
-    color: '#777777',
-    fontSize: 16,
-    marginBottom: 40
-  }
+  tryAgainButton: {
+    paddingVertical: 18,
+    paddingHorizontal: 45,
+    borderRadius: 15
+  },
+  tryAgainText: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: 'bold',
+    letterSpacing: 2
+  },
+  attemptCounter: {
+    color: '#888888',
+    fontSize: 14,
+    fontWeight: 'bold',
+    letterSpacing: 2,
+    marginBottom: 10
+  },
 });

@@ -12,6 +12,14 @@ class DawnAlarmReceiver : BroadcastReceiver() {
         val hour = intent?.getIntExtra("hour", -1) ?: -1
         val minute = intent?.getIntExtra("minute", -1) ?: -1
 
+        // A new daily alarm occurrence starts a fresh attempt cycle.
+        if (alarmId != null) {
+            DawnAlarmScheduler.resetPuzzleAttempt(
+                context,
+                alarmId
+            )
+        }
+
         // Start the alarm service and pass it the alarm ID.
         val serviceIntent = Intent(context, DawnAlarmService::class.java).apply {
             putExtra("alarmId", alarmId)

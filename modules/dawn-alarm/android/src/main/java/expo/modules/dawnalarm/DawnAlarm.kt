@@ -68,6 +68,18 @@ class DawnAlarm : Module() {
             Unit
         }
 
+        Function("getPuzzleTimeRemaining") {
+            alarmId: String ->
+
+            val context = appContext.reactContext
+                ?: throw Exception("React context is unavailable")
+
+            DawnAlarmScheduler.getPuzzleTimeRemaining(
+                context,
+                alarmId
+            )
+        }
+
         Function("dismissAlarm") {
             alarmId: String ->
 
@@ -121,6 +133,36 @@ class DawnAlarm : Module() {
             )
 
             Unit
+        }
+
+        Function("startPuzzleTimeoutIfNeeded") {
+            alarmId: String,
+            firstDelayMillis: Double,
+            retryDelayMillis: Double ->
+
+            val context = appContext.reactContext
+                ?: throw Exception("React context is unavailable")
+
+            // Start or preserve the correct countdown.
+            val remaining = DawnAlarmScheduler.startPuzzleTimeoutIfNeeded(
+                context,
+                alarmId,
+                firstDelayMillis.toLong(),
+                retryDelayMillis.toLong()
+            )
+
+            // Pause the alarm without scheduling another timeout.
+            val intent = Intent(
+                context,
+                DawnAlarmService::class.java
+            ).apply {
+                action = DawnAlarmService.ACTION_PAUSE
+                putExtra("alarmId", alarmId)
+            }
+
+            context.startService(intent)
+
+            remaining
         }
     }
 }

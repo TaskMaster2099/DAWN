@@ -24,8 +24,7 @@ import {
 
 import DawnAlarm from './modules/dawn-alarm/src';
 
-// Temporary testing value: 60 seconds.
-const PUZZLE_TIMEOUT_MS = 60 * 1000;
+const PUZZLE_TIMEOUT_MS = 130 * 1000;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -71,15 +70,20 @@ export default function App() {
 
       if (Platform.OS === 'android') {
         try {
-          DawnAlarm.pauseAlarmForPuzzle(
-            alarmId || 'manual',
-            PUZZLE_TIMEOUT_MS
+          const id = alarmId || 'manual';
+
+          DawnAlarm.startPuzzleTimeoutIfNeeded(
+            id,
+            130 * 1000,
+            120 * 1000
           );
+
         } catch (error) {
-          console.error('Unable to pause alarm:', error);
+          console.error('Unable to start puzzle:', error);
+
           Alert.alert(
             'Alarm error',
-            'Unable to start the puzzle countdown. The alarm will continue ringing.'
+            'Unable to start the puzzle countdown.'
           );
         }
       }
@@ -235,6 +239,26 @@ export default function App() {
     }
   };
 
+  const handleTryAgain = () => {
+    try {
+      if (Platform.OS === 'android') {
+        DawnAlarm.pauseAlarmForPuzzle(
+          currentAlarmId || 'manual',
+          120 * 1000
+        );
+      }
+
+      return true;
+    } catch (error) {
+      Alert.alert(
+        'Unable to restart puzzle',
+        error.message
+      );
+
+      return false;
+    }
+  };
+
   return (
     <SafeAreaProvider>
       <StatusBar style="light" backgroundColor="#000000" />
@@ -259,6 +283,7 @@ export default function App() {
           <RingingScreen
             alarmId={currentAlarmId}
             onDismiss={handleDismissAlarm}
+            onTryAgain={handleTryAgain}
           />
         )}
 
