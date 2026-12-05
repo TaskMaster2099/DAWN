@@ -26,7 +26,7 @@ function getRandomColor() {
 }
 
 export default function RingingScreen({
-  alarmId,
+  sessionId,
   onDismiss,
   onTryAgain
 }) {
@@ -53,9 +53,7 @@ export default function RingingScreen({
       let remaining;
 
       if (Platform.OS === 'android') {
-        remaining = DawnAlarm.getPuzzleTimeRemaining(
-          alarmId || 'manual'
-        );
+        remaining = DawnAlarm.getPuzzleTimeRemaining(sessionId);
       } else {
         remaining = Math.max(
           0,
@@ -71,7 +69,7 @@ export default function RingingScreen({
     const timer = setInterval(updateCountdown, 250);
 
     return () => clearInterval(timer);
-  }, [timerKey, alarmId, countdownDuration]);
+  }, [timerKey, sessionId, countdownDuration]);
 
   // Handle the countdown reaching zero.
   useEffect(() => {
@@ -93,25 +91,33 @@ export default function RingingScreen({
 
     timers.push(
       setTimeout(() => {
-        setPhase('ready');
+        setPhase(current =>
+          current === 'expired' ? current : 'ready'
+        );
       }, 5500)
     );
 
     timers.push(
       setTimeout(() => {
-        setPhase('set');
+        setPhase(current =>
+          current === 'expired' ? current : 'set'
+        );
       }, 7000)
     );
 
     timers.push(
       setTimeout(() => {
-        setPhase('play');
+        setPhase(current =>
+          current === 'expired' ? current : 'play'
+        );
       }, 8500)
     );
 
     timers.push(
       setTimeout(() => {
-        setPhase('showing');
+        setPhase(current =>
+          current === 'expired' ? current : 'showing'
+        );
         setHasPlayedIntro(true);
       }, 10000)
     );

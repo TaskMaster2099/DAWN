@@ -1,3 +1,4 @@
+
 package expo.modules.dawnalarm
 
 import android.content.BroadcastReceiver
@@ -8,15 +9,24 @@ import android.os.Build
 class AlarmTimeoutReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
-        val alarmId = intent?.getStringExtra("alarmId") ?: return
+        val sessionId =
+            intent?.getStringExtra("sessionId") ?: return
 
-        // Tell the alarm service to resume ringing.
+        // Ignore this timeout if its session has already been dismissed.
+        val activeSessionId =
+            DawnAlarmScheduler.getActiveSessionId(context)
+
+        if (activeSessionId != sessionId) {
+            return
+        }
+
+        // Resume ringing for the active puzzle session.
         val serviceIntent = Intent(
             context,
             DawnAlarmService::class.java
         ).apply {
             action = DawnAlarmService.ACTION_RESUME
-            putExtra("alarmId", alarmId)
+            putExtra("sessionId", sessionId)
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

@@ -1,3 +1,4 @@
+
 package expo.modules.dawnalarm
 
 import android.app.Notification
@@ -16,7 +17,7 @@ import android.util.Log
 class DawnAlarmService : Service() {
 
     private var mediaPlayer: MediaPlayer? = null
-    private var currentAlarmId: String = "manual"
+    private var currentSessionId: String? = null
 
     companion object {
         const val CHANNEL_ID = "dawn-active-alarm-v2"
@@ -30,6 +31,9 @@ class DawnAlarmService : Service() {
 
         const val ACTION_RESUME =
             "expo.modules.dawnalarm.RESUME_ALARM"
+
+        const val ACTION_NEW_ALARM =
+            "expo.modules.dawnalarm.NEW_ALARM"
 
         const val TAG = "DawnAlarmService"
     }
@@ -45,20 +49,67 @@ class DawnAlarmService : Service() {
         startId: Int
     ): Int {
 
-        // Permanently stop the alarm service.
+        // Stop only the session that requested dismissal.
         if (intent?.action == ACTION_STOP) {
+            val requestedSessionId =
+                intent.getStringExtra("sessionId")
+
+            // Ignore requests from an older session.
+            if (
+                requestedSessionId != null &&
+                requestedSessionId != currentSessionId
+            ) {
+                Log.d(TAG, "Ignoring stop request for an inactive session.")
+                return START_NOT_STICKY
+            }
+
             stopAlarm()
+            currentSessionId = null
             return START_NOT_STICKY
         }
 
-        // Remember which alarm is active.
-        currentAlarmId =
-            intent?.getStringExtra("alarmId") ?: currentAlarmId
+        // An alarm occurrence has arrived.
+        if (intent?.action == ACTION_NEW_ALARM) {
+            val incomingSessionId =
+                intent.getStringExtra("sessionId")
 
-        // Temporarily stop the sound, but keep the service alive.
+            val isNewSession =
+                intent.getBooleanExtra("isNewSession", false)
+
+            if (incomingSessionId != null) {
+                currentSessionId = incomingSessionId
+            }
+
+            startForeground(
+                NOTIFICATION_ID,
+                buildNotification(
+                    if (isNewSession) {
+                        "Your alarm is ringing."
+                    } else {
+                        "Another alarm joined your active puzzle."
+                    }
+                )
+            )
+
+            // Only start sound for a genuinely new session.
+            // Existing sessions may already be paused for a puzzle.
+            if (isNewSession) {
+                startAlarmPlayback()
+            }
+
+            return START_STICKY
+        }
+
+        // Remember the session ID for pause/resume requests.
+        currentSessionId =
+            intent?.getStringExtra("sessionId") ?: currentSessionId
+
+        // Temporarily stop the sound while solving the puzzle.
         if (intent?.action == ACTION_PAUSE) {
             pauseAlarmPlayback()
-            updateNotification("Solve your puzzle before time runs out.")
+            updateNotification(
+                "Solve your puzzle before time runs out."
+            )
             return START_NOT_STICKY
         }
 
@@ -73,7 +124,7 @@ class DawnAlarmService : Service() {
             return START_STICKY
         }
 
-        // Normal alarm startup.
+        // Normal startup fallback.
         startForeground(
             NOTIFICATION_ID,
             buildNotification("Your alarm is ringing.")
@@ -132,11 +183,14 @@ class DawnAlarmService : Service() {
             .getLaunchIntentForPackage(packageName)
             ?: return null
 
+        val sessionId = currentSessionId ?: return null
+
         launchIntent.apply {
             action = Intent.ACTION_VIEW
             data = Uri.parse(
-                "dawn://alarm/ringing?alarmId=${Uri.encode(currentAlarmId)}"
+                "dawn://alarm/ringing?sessionId=${Uri.encode(sessionId)}"
             )
+
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or

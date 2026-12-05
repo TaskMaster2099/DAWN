@@ -1,6 +1,5 @@
 import React, {useState, useEffect} from 'react';
 import {
-  Button,
   Alert,
   Platform
 } from 'react-native';
@@ -37,7 +36,7 @@ Notifications.setNotificationHandler({
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState('Home');
-  const [currentAlarmId, setCurrentAlarmId] = useState(null);
+  const [currentSessionId, setCurrentSessionId] = useState(null);
   const [is24Hour, setIs24Hour] = useState(false);
   const [alarms, setAlarms] = useState([]);
   const [alarmsLoaded, setAlarmsLoaded] = useState(false);
@@ -51,36 +50,41 @@ export default function App() {
         return;
       }
 
-      // Extract the alarm ID.
       const query = url.split('?')[1] || '';
       const params = query.split('&');
 
-      const alarmIdParam = params.find(param =>
-        param.startsWith('alarmId=')
+      const sessionIdParam = params.find(param =>
+        param.startsWith('sessionId=')
       );
 
-      const alarmId = alarmIdParam
-        ? decodeURIComponent(alarmIdParam.substring(8))
+      let sessionId = sessionIdParam
+        ? decodeURIComponent(sessionIdParam.substring(10))
         : null;
 
-      console.log('Opening Ringing screen. Alarm ID:', alarmId);
+      // Recover the active session if the URL has no session ID.
+      if (!sessionId && Platform.OS === 'android') {
+        sessionId = DawnAlarm.getActiveSessionId();
+      }
 
-      setCurrentAlarmId(alarmId);
+      if (!sessionId) {
+        console.error('No active alarm session was found.');
+        return;
+      }
+
+      console.log('Opening Ringing screen. Session ID:', sessionId);
+
+      setCurrentSessionId(sessionId);
       setCurrentScreen('Ringing');
 
       if (Platform.OS === 'android') {
         try {
-          const id = alarmId || 'manual';
-
           DawnAlarm.startPuzzleTimeoutIfNeeded(
-            id,
-            130 * 1000,
+            sessionId,
+            PUZZLE_TIMEOUT_MS,
             120 * 1000
           );
-
         } catch (error) {
           console.error('Unable to start puzzle:', error);
-
           Alert.alert(
             'Alarm error',
             'Unable to start the puzzle countdown.'
@@ -208,31 +212,13 @@ export default function App() {
     }
   }, []);
 
-  const testStartAlarm = () => {
-    try {
-      DawnAlarm.startAlarm();
-      Alert.alert('Success', 'Native alarm service started!');
-    } catch (error) {
-      Alert.alert('Error', error.message);
-    }
-  };
-
-  const testStopAlarm = () => {
-    try {
-      DawnAlarm.stopAlarm();
-      Alert.alert('Success', 'Native alarm service stopped!');
-    } catch (error) {
-      Alert.alert('Error', error.message);
-    }
-  };
-
   const handleDismissAlarm = () => {
     try {
-      if (Platform.OS === 'android') {
-        DawnAlarm.dismissAlarm(currentAlarmId || 'manual');
+      if (Platform.OS === 'android' && currentSessionId) {
+        DawnAlarm.dismissAlarm(currentSessionId);
       }
 
-      setCurrentAlarmId(null);
+      setCurrentSessionId(null);
       setCurrentScreen('Home');
     } catch (error) {
       Alert.alert('Unable to stop alarm.', error.message);
@@ -241,20 +227,16 @@ export default function App() {
 
   const handleTryAgain = () => {
     try {
-      if (Platform.OS === 'android') {
+      if (Platform.OS === 'android' && currentSessionId) {
         DawnAlarm.pauseAlarmForPuzzle(
-          currentAlarmId || 'manual',
+          currentSessionId,
           120 * 1000
         );
       }
 
       return true;
     } catch (error) {
-      Alert.alert(
-        'Unable to restart puzzle',
-        error.message
-      );
-
+      Alert.alert('Unable to restart puzzle', error.message);
       return false;
     }
   };
@@ -281,21 +263,12 @@ export default function App() {
 
         {currentScreen === 'Ringing' && (
           <RingingScreen
-            alarmId={currentAlarmId}
+            sessionId={currentSessionId}
             onDismiss={handleDismissAlarm}
             onTryAgain={handleTryAgain}
           />
         )}
 
-        <Button
-          title="TEST START ALARM"
-          onPress={testStartAlarm}
-        />
-
-        <Button
-          title="TEST STOP ALARM"
-          onPress={testStopAlarm}
-        />
       </SafeAreaView>
     </SafeAreaProvider>
   );

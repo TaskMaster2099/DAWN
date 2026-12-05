@@ -1,3 +1,4 @@
+
 package expo.modules.dawnalarm
 
 import android.app.AlarmManager
@@ -7,6 +8,13 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import java.util.Calendar
+import java.util.UUID
+
+data class AlarmSession(
+    val sessionId: String,
+    val alarmIds: Set<String>,
+    val isNewSession: Boolean
+)
 
 object DawnAlarmScheduler {
 
@@ -18,13 +26,20 @@ object DawnAlarmScheduler {
 
     private const val PREFS_NAME = "dawn_alarm_prefs"
 
-    private fun timeoutDeadlineKey(alarmId: String): String {
-        return "puzzle_timeout_$alarmId"
-    }
+    private const val KEY_ACTIVE_SESSION_ID = "active_session_id"
 
-    private fun puzzleAttemptKey(alarmId: String): String {
-        return "puzzle_attempted_$alarmId"
-    }
+    private fun sessionAlarmsKey(sessionId: String) =
+        "session_alarms_$sessionId"
+
+    private fun timeoutDeadlineKey(sessionId: String) =
+        "puzzle_timeout_$sessionId"
+
+    private fun puzzleAttemptKey(sessionId: String) =
+        "puzzle_attempted_$sessionId"
+
+    // ---------------------------------------------------------
+    // DAILY ALARM SCHEDULING
+    // ---------------------------------------------------------
 
     fun scheduleDailyAlarm(
         context: Context,
@@ -32,12 +47,16 @@ object DawnAlarmScheduler {
         minute: Int,
         alarmId: String
     ) {
-        require(hour in 0..23) { "Hour must be between 0 and 23." }
-        require(minute in 0..59) { "Minute must be between 0 and 59." }
+        require(hour in 0..23) {
+            "Hour must be between 0 and 23."
+        }
+        require(minute in 0..59) {
+            "Minute must be between 0 and 59."
+        }
 
         val alarmManager =
             context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        
+
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !alarmManager.canScheduleExactAlarms()
@@ -48,7 +67,10 @@ object DawnAlarmScheduler {
         }
 
         val pendingIntent = createPendingIntent(
-            context, alarmId, hour, minute
+            context,
+            alarmId,
+            hour,
+            minute
         )
 
         val triggerTime = getNextTriggerTime(hour, minute)
@@ -68,12 +90,18 @@ object DawnAlarmScheduler {
         }
     }
 
-    fun cancelScheduledAlarm(context: Context, alarmId: String) {
+    fun cancelScheduledAlarm(
+        context: Context,
+        alarmId: String
+    ) {
         val alarmManager =
             context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         val pendingIntent = createPendingIntent(
-            context, alarmId, 0, 0
+            context,
+            alarmId,
+            0,
+            0
         )
 
         alarmManager.cancel(pendingIntent)
@@ -89,24 +117,142 @@ object DawnAlarmScheduler {
         scheduleDailyAlarm(context, hour, minute, alarmId)
     }
 
+    // ---------------------------------------------------------
+    // ACTIVE PUZZLE SESSION
+    // ---------------------------------------------------------
+
+    @Synchronized
+    fun registerAlarmOccurrence(
+        context: Context,
+        alarmId: String
+    ): AlarmSession {
+        val preferences = context.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
+
+        val existingSessionId =
+            preferences.getString(KEY_ACTIVE_SESSION_ID, null)
+
+        // An active session already exists. Add this alarm to it.
+        if (existingSessionId != null) {
+            val alarmIds = preferences.getStringSet(
+                sessionAlarmsKey(existingSessionId),
+                emptySet()
+            )?.toMutableSet() ?: mutableSetOf()
+
+            alarmIds.add(alarmId)
+
+            preferences.edit()
+                .putStringSet(
+                    sessionAlarmsKey(existingSessionId),
+                    alarmIds
+                )
+                .apply()
+
+            return AlarmSession(
+                sessionId = existingSessionId,
+                alarmIds = alarmIds,
+                isNewSession = false
+            )
+        }
+
+        // No active session exists. Create a new one.
+        val newSessionId = UUID.randomUUID().toString()
+        val alarmIds = mutableSetOf(alarmId)
+
+        preferences.edit()
+            .putString(KEY_ACTIVE_SESSION_ID, newSessionId)
+            .putStringSet(
+                sessionAlarmsKey(newSessionId),
+                alarmIds
+            )
+            .putBoolean(
+                puzzleAttemptKey(newSessionId),
+                false
+            )
+            .apply()
+
+        return AlarmSession(
+            sessionId = newSessionId,
+            alarmIds = alarmIds,
+            isNewSession = true
+        )
+    }
+
+    fun getActiveSessionId(context: Context): String? {
+        return context.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE
+        ).getString(KEY_ACTIVE_SESSION_ID, null)
+    }
+
+    fun getSessionAlarmIds(
+        context: Context,
+        sessionId: String
+    ): Set<String> {
+        return context.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE
+        ).getStringSet(
+            sessionAlarmsKey(sessionId),
+            emptySet()
+        )?.toSet() ?: emptySet()
+    }
+
+    fun dismissSession(
+        context: Context,
+        sessionId: String
+    ) {
+        cancelPuzzleTimeout(context, sessionId)
+
+        val preferences = context.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
+
+        val editor = preferences.edit()
+            .remove(sessionAlarmsKey(sessionId))
+            .remove(puzzleAttemptKey(sessionId))
+            .remove(timeoutDeadlineKey(sessionId))
+
+        // Only clear the active session if this is still the active one.
+        if (
+            preferences.getString(KEY_ACTIVE_SESSION_ID, null) ==
+            sessionId
+        ) {
+            editor.remove(KEY_ACTIVE_SESSION_ID)
+        }
+
+        editor.apply()
+    }
+
+    // ---------------------------------------------------------
+    // PUZZLE TIMEOUT
+    // ---------------------------------------------------------
+
     fun schedulePuzzleTimeout(
         context: Context,
-        alarmId: String,
+        sessionId: String,
         delayMillis: Long
     ) {
+        check(getActiveSessionId(context) == sessionId) {
+            "Cannot schedule a timeout for an inactive alarm session."
+        }
+        
         require(delayMillis > 0) {
             "Puzzle countdown must be greater than zero."
         }
 
         val alarmManager =
-        context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !alarmManager.canScheduleExactAlarms()
         ) {
             throw SecurityException(
-               "Dawn does not have permission to schedule exact alarms."
+                "Dawn does not have permission to schedule exact alarms."
             )
         }
 
@@ -115,13 +261,13 @@ object DawnAlarmScheduler {
             AlarmTimeoutReceiver::class.java
         ).apply {
             action = ACTION_PUZZLE_TIMEOUT
-            data = Uri.parse("dawn://alarm/timeout/$alarmId")
-            putExtra("alarmId", alarmId)
+            data = Uri.parse("dawn://alarm/timeout/$sessionId")
+            putExtra("sessionId", sessionId)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
             context,
-            alarmId.hashCode(),
+            sessionId.hashCode(),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -131,13 +277,17 @@ object DawnAlarmScheduler {
                 }
         )
 
-        val triggerTime = System.currentTimeMillis() + delayMillis
+        val triggerTime =
+            System.currentTimeMillis() + delayMillis
 
         context.getSharedPreferences(
             PREFS_NAME,
             Context.MODE_PRIVATE
         ).edit()
-            .putLong(timeoutDeadlineKey(alarmId), triggerTime)
+            .putLong(
+                timeoutDeadlineKey(sessionId),
+                triggerTime
+            )
             .apply()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -155,7 +305,10 @@ object DawnAlarmScheduler {
         }
     }
 
-    fun cancelPuzzleTimeout(context: Context, alarmId: String) {
+    fun cancelPuzzleTimeout(
+        context: Context,
+        sessionId: String
+    ) {
         val alarmManager =
             context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
@@ -164,12 +317,12 @@ object DawnAlarmScheduler {
             AlarmTimeoutReceiver::class.java
         ).apply {
             action = ACTION_PUZZLE_TIMEOUT
-            data = Uri.parse("dawn://alarm/timeout/$alarmId")
+            data = Uri.parse("dawn://alarm/timeout/$sessionId")
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
             context,
-            alarmId.hashCode(),
+            sessionId.hashCode(),
             intent,
             PendingIntent.FLAG_NO_CREATE or
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -188,9 +341,88 @@ object DawnAlarmScheduler {
             PREFS_NAME,
             Context.MODE_PRIVATE
         ).edit()
-            .remove(timeoutDeadlineKey(alarmId))
+            .remove(timeoutDeadlineKey(sessionId))
             .apply()
     }
+
+    fun getPuzzleTimeRemaining(
+        context: Context,
+        sessionId: String
+    ): Double {
+        val deadline = context.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE
+        ).getLong(
+            timeoutDeadlineKey(sessionId),
+            0L
+        )
+
+        if (deadline == 0L) return 0.0
+
+        return maxOf(
+            0L,
+            deadline - System.currentTimeMillis()
+        ).toDouble()
+    }
+
+    fun startPuzzleTimeoutIfNeeded(
+        context: Context,
+        sessionId: String,
+        firstDelayMillis: Long,
+        retryDelayMillis: Long
+    ): Double {
+        check(getActiveSessionId(context) == sessionId) {
+            "Cannot start a puzzle for an inactive alarm session."
+        }
+
+        // Preserve an existing countdown.
+        val remaining = getPuzzleTimeRemaining(
+            context,
+            sessionId
+        )
+
+        if (remaining > 0) {
+            return remaining
+        }
+
+        val preferences = context.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE
+        )
+
+        val hasStarted = preferences.getBoolean(
+            puzzleAttemptKey(sessionId),
+            false
+        )
+
+        val duration = if (hasStarted) {
+            retryDelayMillis
+        } else {
+            firstDelayMillis
+        }
+
+        schedulePuzzleTimeout(
+            context,
+            sessionId,
+            duration
+        )
+
+        preferences.edit()
+            .putBoolean(
+                puzzleAttemptKey(sessionId),
+                true
+            )
+            .apply()
+
+        return getPuzzleTimeRemaining(
+            context,
+            sessionId
+        )
+    }
+
+    // ---------------------------------------------------------
+    // DAILY ALARM PENDING INTENT
+    // ---------------------------------------------------------
 
     private fun createPendingIntent(
         context: Context,
@@ -198,7 +430,10 @@ object DawnAlarmScheduler {
         hour: Int,
         minute: Int
     ): PendingIntent {
-        val intent = Intent(context, DawnAlarmReceiver::class.java).apply {
+        val intent = Intent(
+            context,
+            DawnAlarmReceiver::class.java
+        ).apply {
             action = ACTION_DAILY_ALARM
             data = Uri.parse("dawn://alarm/$alarmId")
             putExtra("alarmId", alarmId)
@@ -221,7 +456,10 @@ object DawnAlarmScheduler {
         )
     }
 
-    private fun getNextTriggerTime(hour: Int, minute: Int): Long {
+    private fun getNextTriggerTime(
+        hour: Int,
+        minute: Int
+    ): Long {
         val calendar = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hour)
             set(Calendar.MINUTE, minute)
@@ -234,74 +472,5 @@ object DawnAlarmScheduler {
         }
 
         return calendar.timeInMillis
-    }
-
-    fun getPuzzleTimeRemaining(
-        context: Context,
-        alarmId: String
-    ): Double {
-        val deadline = context.getSharedPreferences(
-            PREFS_NAME,
-            Context.MODE_PRIVATE
-        ).getLong(timeoutDeadlineKey(alarmId), 0L)
-
-        if (deadline == 0L) return 0.0
-
-        return maxOf(
-            0L,
-            deadline - System.currentTimeMillis()
-        ).toDouble()
-    }
-
-    fun startPuzzleTimeoutIfNeeded(
-        context: Context,
-        alarmId: String,
-        firstDelayMillis: Long,
-        retryDelayMillis: Long
-    ): Double {
-
-        // If a countdown is already running, leave it alone.
-        val remaining = getPuzzleTimeRemaining(context, alarmId)
-
-        if (remaining > 0) {
-            return remaining
-        }
-
-        val preferences = context.getSharedPreferences(
-            PREFS_NAME,
-            Context.MODE_PRIVATE
-        )
-
-        // Determine whether this alarm has already started a puzzle.
-        val hasStarted = preferences.getBoolean(
-            puzzleAttemptKey(alarmId),
-            false
-        )
-
-        val duration = if (hasStarted) {
-            retryDelayMillis
-        } else {
-            firstDelayMillis
-        }
-
-        // Schedule the appropriate timeout.
-        schedulePuzzleTimeout(context, alarmId, duration)
-
-        // Remember that this alarm has now started its first puzzle.
-        preferences.edit()
-            .putBoolean(puzzleAttemptKey(alarmId), true)
-            .apply()
-
-        return getPuzzleTimeRemaining(context, alarmId)
-    }
-
-    fun resetPuzzleAttempt(context: Context, alarmId: String) {
-        context.getSharedPreferences(
-            PREFS_NAME,
-            Context.MODE_PRIVATE
-        ).edit()
-            .remove(puzzleAttemptKey(alarmId))
-            .remove(timeoutDeadlineKey(alarmId))
-            .apply()
     }
 }
