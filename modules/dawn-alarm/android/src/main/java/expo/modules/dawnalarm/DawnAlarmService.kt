@@ -18,6 +18,7 @@ class DawnAlarmService : Service() {
 
     private var mediaPlayer: MediaPlayer? = null
     private var currentSessionId: String? = null
+    private var currentAlarmName: String = "Alarm"
 
     companion object {
         const val CHANNEL_ID = "dawn-active-alarm-v2"
@@ -75,6 +76,9 @@ class DawnAlarmService : Service() {
 
             val isNewSession =
                 intent.getBooleanExtra("isNewSession", false)
+
+            currentAlarmName =
+                intent.getStringExtra("alarmName") ?: "Alarm"
 
             if (incomingSessionId != null) {
                 currentSessionId = incomingSessionId
@@ -222,7 +226,7 @@ class DawnAlarmService : Service() {
         }
 
         return builder
-            .setContentTitle("Dawn Alarm")
+            .setContentTitle(currentAlarmName)
             .setContentText(message)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentIntent(createNotificationPendingIntent())

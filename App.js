@@ -104,39 +104,85 @@ export default function App() {
     return () => subscription.remove();
   }, []);
 
-  const handleNewAlarm = async (timeString) => {
+  const handleNewAlarm = async (
+    timeString,
+    alarmType,
+    selectedDate,
+    selectedDays,
+    alarmName
+  ) => {
     try {
       const id = Date.now().toString();
       let notificationId = null;
 
-      if (Platform.OS === 'android') {
-        const exactAlarmGranted = await prepareAlarmPermissions();
+      const {hour, minute} = convertTo24Hour(timeString);
 
-        if (!exactAlarmGranted) {
+      // Only repeating alarms should contain weekdays.
+      const daysToSchedule =
+          alarmType === 'repeat' ? selectedDays : [];
+
+      let dateMillis = null;
+
+      // Calculate the exact date and time for one-time alarms.
+      if (alarmType === 'once') {
+          const scheduledDate = new Date(selectedDate);
+
+          scheduledDate.setHours(hour, minute, 0, 0);
+
+          if (scheduledDate.getTime() <= Date.now()) {
+              throw new Error(
+                  'Please select a future date and time.'
+              );
+          }
+
+          dateMillis = scheduledDate.getTime();
+      }
+
+      if (alarmType === 'repeat' && daysToSchedule.length === 0) {
           throw new Error(
-            'Please allow Dawn to schedule exact alarms in your Android settings.'
+              'Please select at least one weekday for a repeating alarm.'
           );
-        }
+      }
 
-        const {hour, minute} = convertTo24Hour(timeString);
+      if (Platform.OS === 'android') {
+          const exactAlarmGranted = await prepareAlarmPermissions();
 
-        DawnAlarm.scheduleDailyAlarm(hour, minute, id);
+          if (!exactAlarmGranted) {
+              throw new Error(
+                  'Exact alarm permission is required.'
+              );
+          }
+
+          DawnAlarm.scheduleDailyAlarm(
+              hour,
+              minute,
+              id,
+              daysToSchedule,
+              dateMillis,
+              alarmName
+          );
       } else {
-        notificationId = await scheduleDailyAlarm(timeString, id);
+          // Existing iOS scheduling; we'll update this separately.
+          notificationId = await scheduleDailyAlarm(timeString, id);
       }
 
       const newAlarm = {
-        id,
-        time: timeString,
-        notificationId
+          id,
+          name: alarmName,
+          time: timeString,
+          type: alarmType,
+          date: selectedDate.toISOString(),
+          days: daysToSchedule,
+          notificationId
       };
 
       setAlarms(previous => [...previous, newAlarm]);
 
       return true;
+
     } catch (error) {
-      Alert.alert('Unable to set alarm.', error.message);
-      return false;
+        Alert.alert('Error', error.message);
+        return false;
     }
   };
 

@@ -37,21 +37,25 @@ object DawnAlarmScheduler {
     private fun puzzleAttemptKey(sessionId: String) =
         "puzzle_attempted_$sessionId"
 
-    // ---------------------------------------------------------
     // DAILY ALARM SCHEDULING
-    // ---------------------------------------------------------
 
     fun scheduleDailyAlarm(
         context: Context,
         hour: Int,
         minute: Int,
-        alarmId: String
+        alarmId: String,
+        days: IntArray,
+        dateMillis: Long? = null,
+        alarmName: String = "Alarm"
     ) {
         require(hour in 0..23) {
             "Hour must be between 0 and 23."
         }
         require(minute in 0..59) {
             "Minute must be between 0 and 59."
+        }
+        require(days.all { it in 0..6 } && days.distinct().size == days.size) {
+            "Days must be unique values between 0 (Sunday) and 6 (Saturday)."
         }
 
         val alarmManager =
@@ -70,10 +74,12 @@ object DawnAlarmScheduler {
             context,
             alarmId,
             hour,
-            minute
+            minute,
+            days,
+            alarmName
         )
 
-        val triggerTime = getNextTriggerTime(hour, minute)
+        val triggerTime = getNextTriggerTime(hour, minute, days, dateMillis)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             alarmManager.setExactAndAllowWhileIdle(
@@ -101,7 +107,8 @@ object DawnAlarmScheduler {
             context,
             alarmId,
             0,
-            0
+            0,
+            intArrayOf()
         )
 
         alarmManager.cancel(pendingIntent)
@@ -112,14 +119,21 @@ object DawnAlarmScheduler {
         context: Context,
         alarmId: String,
         hour: Int,
-        minute: Int
+        minute: Int,
+        days: IntArray,
+        alarmName: String
     ) {
-        scheduleDailyAlarm(context, hour, minute, alarmId)
+        scheduleDailyAlarm(
+            context,
+            hour,
+            minute,
+            alarmId,
+            days,
+            alarmName = alarmName
+        )
     }
 
-    // ---------------------------------------------------------
     // ACTIVE PUZZLE SESSION
-    // ---------------------------------------------------------
 
     @Synchronized
     fun registerAlarmOccurrence(
@@ -428,7 +442,9 @@ object DawnAlarmScheduler {
         context: Context,
         alarmId: String,
         hour: Int,
-        minute: Int
+        minute: Int,
+        days: IntArray,
+        alarmName: String = "Alarm"
     ): PendingIntent {
         val intent = Intent(
             context,
@@ -439,6 +455,8 @@ object DawnAlarmScheduler {
             putExtra("alarmId", alarmId)
             putExtra("hour", hour)
             putExtra("minute", minute)
+            putExtra("days", days)
+            putExtra("alarmName", alarmName)
         }
 
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or
@@ -458,19 +476,63 @@ object DawnAlarmScheduler {
 
     private fun getNextTriggerTime(
         hour: Int,
-        minute: Int
+        minute: Int,
+        days: IntArray,
+        dateMillis: Long?
     ): Long {
-        val calendar = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+        val now = System.currentTimeMillis()
 
-            if (timeInMillis <= System.currentTimeMillis()) {
-                add(Calendar.DAY_OF_YEAR, 1)
+        // Exact calendar date selected: one-time alarm.
+        if (dateMillis != null) {
+            require(days.isEmpty()) {
+                "A one-time alarm cannot have repeating days."
+            }
+
+            require(dateMillis > now) {
+                "The selected alarm date and time must be in the future."
+            }
+
+            return dateMillis
+        }
+
+        // No date and no days: next occurrence of the time.
+        if (days.isEmpty()) {
+            val calendar = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, hour)
+                set(Calendar.MINUTE, minute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+
+                if (timeInMillis <= now) {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
+            }
+
+            return calendar.timeInMillis
+        }
+
+        // Repeating alarm: find the next selected weekday.
+        for (dayOffset in 0..6) {
+            val candidate = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, dayOffset)
+                set(Calendar.HOUR_OF_DAY, hour)
+                set(Calendar.MINUTE, minute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+
+            val jsDay = candidate.get(Calendar.DAY_OF_WEEK) - 1
+
+            if (
+                jsDay in days &&
+                candidate.timeInMillis > now
+            ) {
+                return candidate.timeInMillis
             }
         }
 
-        return calendar.timeInMillis
+        throw IllegalStateException(
+            "Could not find the next alarm occurrence."
+        )
     }
 }

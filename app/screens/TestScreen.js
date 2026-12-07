@@ -72,7 +72,9 @@ function TestScreen({
             {showAlarm && <Alarm setShowAlarm={setShowAlarm} onNewAlarm={onNewAlarm}/>}
 
             <View style={styles.alarmsListContainer}>
-                <Text style={styles.listTitle}>Saved Alarms:</Text>
+                <Text style={styles.listTitle}>
+                    Saved Alarms ({alarms.length}):
+                </Text>
                 {alarms.length === 0 ? (
                     <Text style={styles.noAlarmsText}>No alarms set yet</Text>
                 ) : (
@@ -81,7 +83,23 @@ function TestScreen({
                         keyExtractor={(item) => item.id}
                         renderItem={({item, index}) => (
                             <View style={styles.alarmRow}>
-                                <Text style={styles.alarmRowText}>{item.time}</Text>
+                                <View style={{flex: 1}}>
+                                    <Text style={{color: '#4ecdc4', fontSize: 16, fontWeight: 'bold'}}>
+                                        {item.name || 'Alarm'}
+                                    </Text>
+                                    <Text style={styles.alarmRowText}>{item.time}</Text>
+                                    <Text style={{color: '#ccc', fontSize: 12}}>
+                                        {item.type === 'once'
+                                            ? `Once — ${new Date(item.date).toLocaleDateString()}`
+                                            : item.days?.length === 7
+                                                ? 'Every day'
+                                                : [...item.days]
+                                                    .sort((a, b) => a - b)
+                                                    .map(day => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day])
+                                                    .join(', ')
+                                        }
+                                    </Text>
+                                </View>
                                 <Pressable
                                     onPress={() => onDeleteAlarm(item.id)}
                                     style={({pressed}) => [
@@ -131,7 +149,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 20,
         borderRadius: 10,
         marginVertical: 5,
-        width: 200,
+        width: 225,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between'

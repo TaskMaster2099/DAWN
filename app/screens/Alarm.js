@@ -5,8 +5,10 @@ import {
     Pressable,
     View,
     Modal,
-    TextInput
+    TextInput,
+    Platform
 } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 
 // Function that handles alarm creation and input
 function Alarm({setShowAlarm, onNewAlarm}) {
@@ -15,6 +17,11 @@ function Alarm({setShowAlarm, onNewAlarm}) {
     const [hour, setHour] = useState('')
     const [minute, setMinute] = useState('')
     const [period, setPeriod] = useState('AM')
+    const [selectedDays, setSelectedDays] = useState([]);
+    const [alarmType, setAlarmType] = useState('once');
+    const [selectedDate, setSelectedDate] = useState(new Date());
+    const [showDatePicker, setShowDatePicker] = useState(false);
+    const [alarmName, setAlarmName] = useState('');
 
     const handleCancel = () => {
         setShowAlarm(false);
@@ -23,6 +30,50 @@ function Alarm({setShowAlarm, onNewAlarm}) {
     const handleSetTime = () => {
         setIsInputVisible(true)
     }
+
+    const days = [
+        {label: 'S', value: 0},
+        {label: 'M', value: 1},
+        {label: 'T', value: 2},
+        {label: 'W', value: 3},
+        {label: 'T', value: 4},
+        {label: 'F', value: 5},
+        {label: 'S', value: 6}
+    ];
+
+    const toggleDay = (day) => {
+        setSelectedDays(previous =>
+            previous.includes(day)
+                ? previous.filter(item => item !== day)
+                : [...previous, day]
+        );
+    };
+
+    const toggleEveryDay = () => {
+        if (selectedDays.length === 7) {
+            setSelectedDays([]);
+        } else {
+            setSelectedDays([0, 1, 2, 3, 4, 5, 6]);
+        }
+    };
+
+    const handleDateChange = (event, date) => {
+        if (date) {
+            setSelectedDate(date);
+        }
+
+        if (Platform.OS === 'android') {
+            setShowDatePicker(false);
+        }
+    };
+
+    const formatSelectedDate = (date) => {
+        return date.toLocaleDateString(undefined, {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
+        });
+    };
 
     // Confirm time input and format
     const handleConfirmTime = () => {
@@ -53,7 +104,13 @@ function Alarm({setShowAlarm, onNewAlarm}) {
             return
         }
 
-        const success = await onNewAlarm(alarmTime)
+        const success = await onNewAlarm(
+            alarmTime,
+            alarmType,
+            selectedDate,
+            selectedDays,
+            alarmName.trim() || 'Alarm'
+        );
 
         if (success) {
             setShowAlarm(false)
@@ -63,7 +120,6 @@ function Alarm({setShowAlarm, onNewAlarm}) {
     // Screen rendering
     return(
         <View style={styles.container}>
-
             <Modal
                 transparent={true}
                 visible={isInputVisible}
@@ -139,15 +195,16 @@ function Alarm({setShowAlarm, onNewAlarm}) {
 
             <View style={styles.alarmIcon}>
                 <Text style={styles.alarmText}>New Alarm</Text>
-                <Pressable
-                    onPress={handleCancel}
-                    style={({pressed}) => [
-                        styles.cancelIcon,
-                        {backgroundColor: pressed ? '#aaaaaa' : '#d2d2d2'}
-                    ]}
-                >
-                    <Text style={styles.cancelText}>Cancel</Text>
-                </Pressable>
+
+                <TextInput
+                    style={styles.nameInput}
+                    placeholder="Alarm name (e.g. Work)"
+                    placeholderTextColor="#888"
+                    value={alarmName}
+                    onChangeText={setAlarmName}
+                    maxLength={30}
+                />
+
                 <Pressable
                     onPress={handleSetTime}
                     style={({pressed}) => [
@@ -159,6 +216,102 @@ function Alarm({setShowAlarm, onNewAlarm}) {
                         {alarmTime ? alarmTime : "Set Time"}
                     </Text>
                 </Pressable>
+
+                <View style={styles.modeContainer}>
+                    <Pressable
+                        onPress={() => setAlarmType('once')}
+                        style={[
+                            styles.modeButton,
+                            alarmType === 'once' && styles.selectedModeButton
+                        ]}
+                    >
+                        <Text style={styles.modeText}>Once</Text>
+                    </Pressable>
+
+                    <Pressable
+                        onPress={() => setAlarmType('repeat')}
+                        style={[
+                            styles.modeButton,
+                            alarmType === 'repeat' && styles.selectedModeButton
+                        ]}
+                    >
+                        <Text style={styles.modeText}>Repeat</Text>
+                    </Pressable>
+                </View>
+                <Pressable
+                    onPress={handleCancel}
+                    style={({pressed}) => [
+                        styles.cancelIcon,
+                        {backgroundColor: pressed ? '#aaaaaa' : '#d2d2d2'}
+                    ]}
+                >
+                    <Text style={styles.cancelText}>Cancel</Text>
+                </Pressable>
+                
+                {alarmType === 'once' && (
+                    <Pressable
+                        onPress={() => setShowDatePicker(true)}
+                        style={styles.dateButton}
+                    >
+                        <Text style={styles.dateButtonText}>
+                            {formatSelectedDate(selectedDate)}
+                        </Text>
+                    </Pressable>
+                )}
+
+                {showDatePicker && alarmType === 'once' && (
+                    <DateTimePicker
+                        value={selectedDate}
+                        mode="date"
+                        display="default"
+                        minimumDate={new Date(new Date().setHours(0, 0, 0, 0))}
+                        onValueChange={handleDateChange}
+                        onDismiss={() => setShowDatePicker(false)}
+                    />
+                )}
+                {alarmType === 'repeat' && (
+                    <>
+                        <Text style={styles.repeatTitle}>Repeat</Text>
+                        <View style={styles.daysContainer}>
+                            {days.map(day => {
+                                const isSelected = selectedDays.includes(day.value);
+
+                                return (
+                                    <Pressable
+                                        key={day.value}
+                                        onPress={() => toggleDay(day.value)}
+                                        style={[
+                                            styles.dayButton,
+                                            isSelected && styles.selectedDayButton
+                                        ]}
+                                    >
+                                        <Text style={[
+                                            styles.dayText,
+                                            isSelected && styles.selectedDayText
+                                        ]}>
+                                            {day.label}
+                                        </Text>
+                                    </Pressable>
+                                );
+                            })}
+                        </View>
+
+                        <Pressable
+                            onPress={toggleEveryDay}
+                            style={[
+                                styles.everyDayButton,
+                                selectedDays.length === 7 && styles.selectedDayButton
+                            ]}
+                        >
+                            <Text style={[
+                                styles.everyDayText,
+                                selectedDays.length === 7 && styles.selectedDayText
+                            ]}>
+                                Every Day
+                            </Text>
+                        </Pressable>
+                    </>
+                )}
                 <Pressable
                     onPress={handleSave}
                     style={({pressed}) => [
@@ -192,13 +345,13 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'flex-start',
         borderRadius: 10,
-        bottom: 0
+        paddingVertical: 20
     },
     alarmText: {
-        fontSize: 25,
+        fontSize: 20,
         fontWeight: 'bold',
         color: '#000000',
-        margin: 10
+        margin: 0
     },
     cancelIcon: {
         width: 100,
@@ -230,13 +383,23 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
         color: '#000000'
     },
+    nameInput: {
+        width: 200,
+        height: 45,
+        borderWidth: 1,
+        borderColor: '#ccc',
+        borderRadius: 10,
+        paddingHorizontal: 10,
+        color: '#000000',
+        marginTop: 20
+    },
     setTimeIcon: {
         width: 200,
         height: 80,
-        top: 50,
         justifyContent: 'center',
         alignItems: 'center',
-        borderRadius: 10
+        borderRadius: 10,
+        marginTop: 20
     },
     setTimeText: {
         fontSize: 25,
@@ -325,6 +488,83 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
         fontSize: 20,
         color: '#000'
+    },
+    repeatTitle: {
+        color: '#000',
+        fontSize: 18,
+        fontWeight: 'bold',
+        marginTop: 15
+    },
+    daysContainer: {
+        flexDirection: 'row',
+        justifyContent: 'center',
+        width: '95%',
+        gap: 5,
+        marginTop: 10
+    },
+    dayButton: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: '#d2d2d2',
+        justifyContent: 'center',
+        alignItems: 'center'
+    },
+    selectedDayButton: {
+        backgroundColor: '#3c9b95'
+    },
+    dayText: {
+        color: '#000',
+        fontSize: 15,
+        fontWeight: 'bold'
+    },
+    selectedDayText: {
+        color: '#fff'
+    },
+    modeContainer: {
+        flexDirection: 'row',
+        gap: 20,
+        marginTop: 20
+    },
+    modeButton: {
+        paddingVertical: 10,
+        paddingHorizontal: 25,
+        backgroundColor: '#d2d2d2',
+        borderRadius: 10
+    },
+    selectedModeButton: {
+        backgroundColor: '#3c9b95'
+    },
+    modeText: {
+        color: '#000',
+        fontWeight: 'bold',
+        fontSize: 16
+    },
+    dateButton: {
+        width: 200,
+        height: 40,
+        backgroundColor: '#d2d2d2',
+        borderRadius: 10,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginTop: 20
+    },
+    dateButtonText: {
+        color: '#000',
+        fontSize: 16,
+        fontWeight: 'bold'
+    },
+    everyDayButton: {
+        backgroundColor: '#d2d2d2',
+        paddingVertical: 5,
+        paddingHorizontal: 15,
+        borderRadius: 10,
+        marginTop: 15
+    },
+    everyDayText: {
+        color: '#000',
+        fontSize: 16,
+        fontWeight: 'bold'
     }
 })
 
