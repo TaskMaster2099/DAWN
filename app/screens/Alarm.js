@@ -6,9 +6,24 @@ import {
     View,
     Modal,
     TextInput,
-    Platform
+    Platform,
+    ScrollView
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { useAudioPlayer } from 'expo-audio';
+
+const soundFiles = {
+    alarm: require('../assets/audio/alarm.wav'),
+    buzzer: require('../assets/audio/buzzer.mp3'),
+    digit: require('../assets/audio/digit.mp3'),
+    ring: require('../assets/audio/ring.mp3'),
+    blip: require('../assets/audio/blip.mp3'),
+    chime: require('../assets/audio/chime.mp3'),
+    bit: require('../assets/audio/bit.mp3'),
+    oasis: require('../assets/audio/oasis.mp3'),
+    dreams: require('../assets/audio/dreams.mp3'),
+    dawn: require('../assets/audio/dawn.mp3'),
+};
 
 // Function that handles alarm creation and input
 function Alarm({setShowAlarm, onNewAlarm}) {
@@ -22,8 +37,27 @@ function Alarm({setShowAlarm, onNewAlarm}) {
     const [selectedDate, setSelectedDate] = useState(new Date());
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [alarmName, setAlarmName] = useState('');
+    const [soundId, setSoundId] = useState('alarm');
+    const [showSoundOptions, setShowSoundOptions] = useState(false);
+    const previewPlayer = useAudioPlayer(null);
+
+    const sounds = [
+        {id: 'alarm', name: 'Alarm'},
+        {id: 'buzzer', name: 'Buzzer'},
+        {id: 'digit', name: 'Digital'},
+        {id: 'ring', name: 'Ring'},
+        {id: 'blip', name: 'Blip'},
+        {id: 'chime', name: 'Chime'},
+        {id: 'matrix', name: 'Matrix'},
+        {id: 'bit', name: 'Bit'},
+        {id: 'oasis', name: 'Oasis'},
+        {id: 'dreams', name: 'Dreams'},
+        {id: 'dawn', name: 'Dawn'}
+    ];
 
     const handleCancel = () => {
+        previewPlayer.pause();
+        setShowSoundOptions(false);
         setShowAlarm(false);
     };
 
@@ -97,6 +131,16 @@ function Alarm({setShowAlarm, onNewAlarm}) {
         setIsInputVisible(false)
     }
 
+    const previewSound = (soundId) => {
+        const soundFile = soundFiles[soundId];
+
+        if (!soundFile) return;
+
+        previewPlayer.replace(soundFile);
+        previewPlayer.seekTo(0);
+        previewPlayer.play();
+    };
+
     // Save the alarm and close
     const handleSave = async () => {
         if (!alarmTime) {
@@ -109,7 +153,8 @@ function Alarm({setShowAlarm, onNewAlarm}) {
             alarmType,
             selectedDate,
             selectedDays,
-            alarmName.trim() || 'Alarm'
+            alarmName.trim() || 'Alarm',
+            soundId
         );
 
         if (success) {
@@ -217,6 +262,18 @@ function Alarm({setShowAlarm, onNewAlarm}) {
                     </Text>
                 </Pressable>
 
+                <Pressable
+                    style={({pressed}) => [
+                        styles.soundSelector,
+                        {backgroundColor: pressed ? '#d3d3d3' : '#eeeeee'}
+                    ]}
+                    onPress={() => setShowSoundOptions(true)}
+                >
+                    <Text style={styles.soundSelectorText}>
+                        Sound: {sounds.find(sound => sound.id === soundId)?.name || 'Alarm'} ▼
+                    </Text>
+                </Pressable>
+
                 <View style={styles.modeContainer}>
                     <Pressable
                         onPress={() => setAlarmType('once')}
@@ -271,7 +328,6 @@ function Alarm({setShowAlarm, onNewAlarm}) {
                 )}
                 {alarmType === 'repeat' && (
                     <>
-                        <Text style={styles.repeatTitle}>Repeat</Text>
                         <View style={styles.daysContainer}>
                             {days.map(day => {
                                 const isSelected = selectedDays.includes(day.value);
@@ -322,6 +378,51 @@ function Alarm({setShowAlarm, onNewAlarm}) {
                     <Text style={styles.saveText}>Save</Text>
                 </Pressable>
             </View>
+
+            <Modal
+                visible={showSoundOptions}
+                transparent={true}
+                animationType="fade"
+                onRequestClose={() => {
+                    previewPlayer.pause();
+                    setShowSoundOptions(false);
+                }}
+            >
+                <View style={styles.modalOverlay}>
+                    <View style={[styles.modalBox, styles.soundModalBox]}>
+                        <Text style={styles.modalTitle}>Choose Alarm Sound</Text>
+
+                        <ScrollView style={styles.soundList}>
+                            {sounds.map(sound => (
+                                <View key={sound.id} style={styles.soundOption}>
+                                    <Pressable
+                                        style={styles.soundSelect}
+                                        onPress={() => {
+                                            previewPlayer.pause();
+                                            setSoundId(sound.id);
+                                            setShowSoundOptions(false);
+                                        }}
+                                    >
+                                        <Text style={styles.soundOptionText}>
+                                            {sound.name} {soundId === sound.id ? '✓' : ''}
+                                        </Text>
+                                    </Pressable>
+
+                                    <Pressable
+                                        style={({pressed}) => [
+                                            styles.previewButton,
+                                            {backgroundColor: pressed ? '#d3d3d3' : '#eeeeee'}
+                                        ]}
+                                        onPress={() => previewSound(sound.id)}
+                                    >
+                                        <Text style={styles.previewButtonText}>►</Text>
+                                    </Pressable>
+                                </View>
+                            ))}
+                        </ScrollView>
+                    </View>
+                </View>
+            </Modal>
         </View>
     )
 }
@@ -395,7 +496,7 @@ const styles = StyleSheet.create({
     },
     setTimeIcon: {
         width: 200,
-        height: 80,
+        height: 60,
         justifyContent: 'center',
         alignItems: 'center',
         borderRadius: 10,
@@ -489,18 +590,12 @@ const styles = StyleSheet.create({
         fontSize: 20,
         color: '#000'
     },
-    repeatTitle: {
-        color: '#000',
-        fontSize: 18,
-        fontWeight: 'bold',
-        marginTop: 15
-    },
     daysContainer: {
         flexDirection: 'row',
         justifyContent: 'center',
         width: '95%',
         gap: 5,
-        marginTop: 10
+        marginTop: 20
     },
     dayButton: {
         width: 32,
@@ -523,12 +618,12 @@ const styles = StyleSheet.create({
     },
     modeContainer: {
         flexDirection: 'row',
-        gap: 20,
+        gap: 30,
         marginTop: 20
     },
     modeButton: {
         paddingVertical: 10,
-        paddingHorizontal: 25,
+        paddingHorizontal: 20,
         backgroundColor: '#d2d2d2',
         borderRadius: 10
     },
@@ -565,7 +660,56 @@ const styles = StyleSheet.create({
         color: '#000',
         fontSize: 16,
         fontWeight: 'bold'
-    }
+    },
+    soundSelector: {
+        padding: 12,
+        borderRadius: 8,
+        width: 200,
+        marginTop: 10,
+        alignItems: 'center',
+    },
+    soundSelectorText: {
+        fontSize: 16,
+        color: '#333333',
+    },
+    soundOption: {
+        paddingVertical: 10,
+        borderBottomWidth: 1,
+        borderBottomColor: '#eeeeee',
+    },
+    soundOptionText: {
+        fontSize: 16,
+        color: '#333333',
+        textAlign: 'center',
+    },
+    soundOption: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingVertical: 8,
+        paddingHorizontal: 30,
+        borderBottomWidth: 1,
+        borderBottomColor: '#eeeeee',
+    },
+    soundSelect: {
+        flex: 1,
+        paddingVertical: 4
+    },
+    previewButton: {
+        paddingHorizontal: 8,
+        borderRadius: 6,
+    },
+    previewButtonText: {
+        fontSize: 24,
+        color: '#555555',
+    },
+    soundModalBox: {
+        maxHeight: '80%',
+    },
+    soundList: {
+        width: '90%',
+        flexShrink: 1,
+    },
 })
 
 export default Alarm;

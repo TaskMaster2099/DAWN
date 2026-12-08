@@ -109,7 +109,8 @@ export default function App() {
     alarmType,
     selectedDate,
     selectedDays,
-    alarmName
+    alarmName,
+    soundId
   ) => {
     try {
       const id = Date.now().toString();
@@ -159,7 +160,8 @@ export default function App() {
               id,
               daysToSchedule,
               dateMillis,
-              alarmName
+              alarmName,
+              soundId || 'alarm'
           );
       } else {
           // Existing iOS scheduling; we'll update this separately.
@@ -173,6 +175,7 @@ export default function App() {
           type: alarmType,
           date: selectedDate.toISOString(),
           days: daysToSchedule,
+          soundId: soundId || 'alarm',
           notificationId
       };
 

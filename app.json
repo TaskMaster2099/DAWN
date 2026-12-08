@@ -36,7 +36,17 @@
         "expo-notifications",
         {
           "sounds": [
-            "./app/assets/audio/alarm.wav"
+            "./app/assets/audio/alarm.wav",
+            "./app/assets/audio/buzzer.mp3",
+            "./app/assets/audio/digit.mp3",
+            "./app/assets/audio/ring.mp3",
+            "./app/assets/audio/blip.mp3",
+            "./app/assets/audio/chime.mp3",
+            "./app/assets/audio/matrix.mp3",
+            "./app/assets/audio/bit.mp3",
+            "./app/assets/audio/oasis.mp3",
+            "./app/assets/audio/dreams.mp3",
+            "./app/assets/audio/dawn.mp3"
           ]
         }
       ],

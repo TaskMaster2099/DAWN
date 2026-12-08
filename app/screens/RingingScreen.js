@@ -4,7 +4,8 @@ import {
   Text,
   StyleSheet,
   Pressable,
-  Platform
+  Platform,
+  Animated
 } from 'react-native';
 import DawnAlarm from '../../modules/dawn-alarm/src';
 
@@ -43,6 +44,10 @@ export default function RingingScreen({
   const [attempts, setAttempts] = useState(1);
   const [countdownDuration, setCountdownDuration] = useState(PUZZLE_TIMEOUT_MS);
   const [hasPlayedIntro, setHasPlayedIntro] = useState(false);
+  const [isFinalLevel, setIsFinalLevel] = useState(false);
+  const overlayOpacity = useState(
+    new Animated.Value(0)
+  )[0];
 
   // Read the actual remaining time from Android's alarm timeout.
   useEffect(() => {
@@ -76,7 +81,8 @@ export default function RingingScreen({
     if (
       timeRemaining <= 0 &&
       phase !== 'complete' &&
-      phase !== 'expired'
+      phase !== 'expired' &&
+      phase !== 'correct'
     ) {
       setActiveColor(null);
       setPhase('expired');
@@ -169,13 +175,58 @@ export default function RingingScreen({
   useEffect(() => {
     if (phase !== 'error') return;
 
-    setMessage('Incorrect! Watch the sequence again.');
-
     const timer = setTimeout(() => {
-      setPhase('showing');
+      Animated.timing(overlayOpacity, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true
+      }).start(() => {
+        setPhase('showing');
+      });
     }, 1200);
 
     return () => clearTimeout(timer);
+  }, [phase]);
+
+  // Show success feedback after completing a level.
+  useEffect(() => {
+    if (phase !== 'correct') return;
+
+    const timer = setTimeout(() => {
+      Animated.timing(overlayOpacity, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true
+      }).start(() => {
+        if (isFinalLevel) {
+          setPhase('complete');
+          onDismiss();
+        } else {
+          setPhase('showing');
+        }
+
+        setIsFinalLevel(false);
+      });
+    }, 900);
+
+    return () => clearTimeout(timer);
+  }, [phase, isFinalLevel]);
+
+  // Fade in the overlay when an answer is correct or incorrect.
+  useEffect(() => {
+    if (phase !== 'correct' && phase !== 'error') {
+      overlayOpacity.setValue(0);
+      return;
+    }
+
+    overlayOpacity.setValue(0);
+
+    Animated.timing(overlayOpacity, {
+      toValue: 1,
+      duration: 200,
+      useNativeDriver: true
+    }).start();
+
   }, [phase]);
 
   const handleColorPress = (color) => {
@@ -193,20 +244,19 @@ export default function RingingScreen({
 
     // Check whether the entire sequence was completed.
     if (nextInput.length === sequence.length) {
+      setUserInput([]);
 
-      // Six correct colours completes the puzzle.
       if (sequence.length >= 6) {
-        setPhase('complete');
-        onDismiss();
-        return;
+        setIsFinalLevel(true);
+      } else {
+        setIsFinalLevel(false);
+
+        // Add one new colour for the next round.
+        const nextSequence = [...sequence, getRandomColor()];
+        setSequence(nextSequence);
       }
 
-      // Add one new colour for the next round.
-      const nextSequence = [...sequence, getRandomColor()];
-
-      setSequence(nextSequence);
-      setUserInput([]);
-      setPhase('showing');
+      setPhase('correct');
     }
   };
 
@@ -364,6 +414,38 @@ export default function RingingScreen({
           ? `${userInput.length} / ${sequence.length}`
           : ''}
       </Text>
+
+      {phase === 'correct' && (
+        <Animated.View
+          style={[
+            styles.correctOverlay,
+            {opacity: overlayOpacity}
+          ]}
+        >
+          <View style={styles.correctCard}>
+            <Text style={styles.correctTitle}>CORRECT!</Text>
+            <Text style={styles.correctMessage}>
+              Level completed!
+            </Text>
+          </View>
+        </Animated.View>
+      )}
+
+      {phase === 'error' && (
+        <Animated.View
+          style={[
+            styles.errorOverlay,
+            {opacity: overlayOpacity}
+          ]}
+        >
+          <View style={styles.errorCard}>
+            <Text style={styles.errorTitle}>INCORRECT!</Text>
+            <Text style={styles.errorMessage}>
+              Try again!
+            </Text>
+          </View>
+        </Animated.View>
+      )}
     </View>
   );
 }
@@ -477,4 +559,66 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     marginBottom: 10
   },
+  correctOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 100
+  },
+  correctCard: {
+    backgroundColor: '#123d2b',
+    borderWidth: 2,
+    borderColor: '#4CAF50',
+    borderRadius: 20,
+    paddingVertical: 35,
+    paddingHorizontal: 45,
+    alignItems: 'center'
+  },
+  correctTitle: {
+    color: '#4CAF50',
+    fontSize: 32,
+    fontWeight: 'bold',
+    marginBottom: 10
+  },
+  correctMessage: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: 'bold'
+  },
+  errorOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 100
+  },
+  errorCard: {
+    backgroundColor: '#3d1212',
+    borderWidth: 2,
+    borderColor: '#F44336',
+    borderRadius: 20,
+    paddingVertical: 35,
+    paddingHorizontal: 35,
+    alignItems: 'center'
+  },
+  errorTitle: {
+    color: '#F44336',
+    fontSize: 32,
+    fontWeight: 'bold',
+    marginBottom: 10
+  },
+  errorMessage: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: 'bold'
+  }
 });

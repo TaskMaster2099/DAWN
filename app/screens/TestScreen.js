@@ -160,8 +160,8 @@ const styles = StyleSheet.create({
         fontWeight: 'bold'
     },
     deleteButton: {
-        width: 25,
-        height: 25,
+        width: 30,
+        height: 30,
         borderRadius: 15,
         justifyContent: 'center',
         alignItems: 'center'
@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
     deleteButtonText:{
         color: '#fff',
         fontWeight: 'bold',
-        fontSize: 15
+        fontSize: 18
     },
     alarmIcon: {
         width: 120,

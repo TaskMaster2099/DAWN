@@ -46,7 +46,8 @@ object DawnAlarmScheduler {
         alarmId: String,
         days: IntArray,
         dateMillis: Long? = null,
-        alarmName: String = "Alarm"
+        alarmName: String = "Alarm",
+        soundId: String = "alarm"
     ) {
         require(hour in 0..23) {
             "Hour must be between 0 and 23."
@@ -76,7 +77,8 @@ object DawnAlarmScheduler {
             hour,
             minute,
             days,
-            alarmName
+            alarmName,
+            soundId
         )
 
         val triggerTime = getNextTriggerTime(hour, minute, days, dateMillis)
@@ -121,7 +123,8 @@ object DawnAlarmScheduler {
         hour: Int,
         minute: Int,
         days: IntArray,
-        alarmName: String
+        alarmName: String,
+        soundId: String = "alarm"
     ) {
         scheduleDailyAlarm(
             context,
@@ -129,7 +132,8 @@ object DawnAlarmScheduler {
             minute,
             alarmId,
             days,
-            alarmName = alarmName
+            alarmName = alarmName,
+            soundId = soundId
         )
     }
 
@@ -434,9 +438,7 @@ object DawnAlarmScheduler {
         )
     }
 
-    // ---------------------------------------------------------
     // DAILY ALARM PENDING INTENT
-    // ---------------------------------------------------------
 
     private fun createPendingIntent(
         context: Context,
@@ -444,7 +446,8 @@ object DawnAlarmScheduler {
         hour: Int,
         minute: Int,
         days: IntArray,
-        alarmName: String = "Alarm"
+        alarmName: String = "Alarm",
+        soundId: String = "alarm"
     ): PendingIntent {
         val intent = Intent(
             context,
@@ -457,6 +460,7 @@ object DawnAlarmScheduler {
             putExtra("minute", minute)
             putExtra("days", days)
             putExtra("alarmName", alarmName)
+            putExtra("soundId", soundId)
         }
 
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or

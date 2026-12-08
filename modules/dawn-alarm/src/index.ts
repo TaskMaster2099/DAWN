@@ -35,7 +35,8 @@ declare class DawnAlarmModule extends NativeModule<{}> {
     alarmId: string,
     days: number[],
     dateMillis: number | null,
-    alarmName: string
+    alarmName: string,
+    soundId: string
   ): void;
 
   cancelScheduledAlarm(alarmId: string): void;

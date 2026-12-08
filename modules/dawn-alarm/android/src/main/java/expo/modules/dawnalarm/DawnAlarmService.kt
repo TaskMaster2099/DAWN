@@ -19,6 +19,7 @@ class DawnAlarmService : Service() {
     private var mediaPlayer: MediaPlayer? = null
     private var currentSessionId: String? = null
     private var currentAlarmName: String = "Alarm"
+    private var currentSoundId: String = "alarm"
 
     companion object {
         const val CHANNEL_ID = "dawn-active-alarm-v2"
@@ -79,6 +80,9 @@ class DawnAlarmService : Service() {
 
             currentAlarmName =
                 intent.getStringExtra("alarmName") ?: "Alarm"
+            
+            currentSoundId =
+                intent.getStringExtra("soundId") ?: "alarm"
 
             if (incomingSessionId != null) {
                 currentSessionId = incomingSessionId
@@ -148,9 +152,21 @@ class DawnAlarmService : Service() {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build()
 
+            val soundResourceId = resources.getIdentifier(
+                currentSoundId,
+                "raw",
+                packageName
+            )
+
+            if (soundResourceId == 0) {
+                Log.e(TAG, "Sound resource not found: $currentSoundId")
+                updateNotification("ERROR: Sound not found")
+                return
+            }
+
             mediaPlayer = MediaPlayer.create(
                 this,
-                R.raw.alarm,
+                soundResourceId,
                 audioAttributes,
                 0
             )

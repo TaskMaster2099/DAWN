@@ -182,7 +182,8 @@ class DawnAlarm : Module() {
             alarmId: String,
             days: List<Int>,
             dateMillis: Double?,
-            alarmName: String ->
+            alarmName: String,
+            soundId: String ->
 
             val context = appContext.reactContext
                 ?: throw Exception("React context is unavailable")
@@ -194,7 +195,8 @@ class DawnAlarm : Module() {
                 alarmId,
                 days.toIntArray(),
                 dateMillis?.toLong(),
-                alarmName
+                alarmName,
+                soundId
             )
 
             Unit
