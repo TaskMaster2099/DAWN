@@ -13,12 +13,12 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useAudioPlayer } from 'expo-audio';
 
 const soundFiles = {
-    alarm: require('../assets/audio/alarm.wav'),
     buzzer: require('../assets/audio/buzzer.mp3'),
     digit: require('../assets/audio/digit.mp3'),
     ring: require('../assets/audio/ring.mp3'),
     blip: require('../assets/audio/blip.mp3'),
     chime: require('../assets/audio/chime.mp3'),
+    matrix: require('../assets/audio/matrix.mp3'),
     bit: require('../assets/audio/bit.mp3'),
     oasis: require('../assets/audio/oasis.mp3'),
     dreams: require('../assets/audio/dreams.mp3'),
@@ -37,12 +37,11 @@ function Alarm({setShowAlarm, onNewAlarm}) {
     const [selectedDate, setSelectedDate] = useState(new Date());
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [alarmName, setAlarmName] = useState('');
-    const [soundId, setSoundId] = useState('alarm');
+    const [soundId, setSoundId] = useState('dawn');
     const [showSoundOptions, setShowSoundOptions] = useState(false);
     const previewPlayer = useAudioPlayer(null);
 
     const sounds = [
-        {id: 'alarm', name: 'Alarm'},
         {id: 'buzzer', name: 'Buzzer'},
         {id: 'digit', name: 'Digital'},
         {id: 'ring', name: 'Ring'},

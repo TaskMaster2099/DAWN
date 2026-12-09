@@ -9,7 +9,7 @@ export async function prepareAlarmPermissions() {
             importance: Notifications.AndroidImportance.MAX,
             vibrationPattern: [0, 250, 250, 250],
             enableVibrate: true,
-            sound: 'alarm.wav'
+            sound: 'dawn.mp3'
         });
     }
 
@@ -83,7 +83,7 @@ export async function scheduleDailyAlarm(timeString, alarmId) {
         content: {
             title: 'Dawn Alarm',
             body: 'Time to wake up! Tap to open Dawn.',
-            sound: 'alarm.wav',
+            sound: 'dawn.mp3',
             data: {alarmId}
         },
         trigger

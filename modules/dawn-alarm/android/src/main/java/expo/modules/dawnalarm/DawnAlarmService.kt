@@ -173,7 +173,7 @@ class DawnAlarmService : Service() {
 
             if (mediaPlayer == null) {
                 Log.e(TAG, "MediaPlayer could not load R.raw.alarm")
-                updateNotification("ERROR: Could not load alarm.wav")
+                updateNotification("ERROR: Could not load audio")
             } else {
                 mediaPlayer?.apply {
                     isLooping = true
