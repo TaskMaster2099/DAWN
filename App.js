@@ -1,22 +1,19 @@
 import React, {useState, useEffect} from 'react';
 import {
   Alert,
-  Platform
+  Linking
 } from 'react-native';
-import {Linking} from 'react-native';
 import {StatusBar} from 'expo-status-bar';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {NavigationBar} from 'expo-navigation-bar';
-import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import WelcomeScreen from './app/screens/WelcomeScreen';
 import TestScreen from './app/screens/TestScreen';
 import RingingScreen from './app/screens/RingingScreen';
+import Settings from './app/screens/Settings';
 
 import {
-  scheduleDailyAlarm,
-  cancelAlarm,
   prepareAlarmPermissions,
   convertTo24Hour
 } from './app/screens/Notification';
@@ -25,19 +22,12 @@ import DawnAlarm from './modules/dawn-alarm/src';
 
 const PUZZLE_TIMEOUT_MS = 130 * 1000;
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false
-  })
-});
-
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState('Home');
   const [currentSessionId, setCurrentSessionId] = useState(null);
   const [is24Hour, setIs24Hour] = useState(false);
+  const [alarmVolume, setAlarmVolume] = useState(1.0);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [alarms, setAlarms] = useState([]);
   const [alarmsLoaded, setAlarmsLoaded] = useState(false);
 
@@ -62,7 +52,7 @@ export default function App() {
         : null;
 
       // Recover the active session if the URL has no session ID.
-      if (!sessionId && Platform.OS === 'android') {
+      if (!sessionId) {
         sessionId = DawnAlarm.getActiveSessionId();
       }
 
@@ -76,20 +66,18 @@ export default function App() {
       setCurrentSessionId(sessionId);
       setCurrentScreen('Ringing');
 
-      if (Platform.OS === 'android') {
-        try {
-          DawnAlarm.startPuzzleTimeoutIfNeeded(
-            sessionId,
-            PUZZLE_TIMEOUT_MS,
-            120 * 1000
-          );
-        } catch (error) {
-          console.error('Unable to start puzzle:', error);
-          Alert.alert(
-            'Alarm error',
-            'Unable to start the puzzle countdown.'
-          );
-        }
+      try {
+        DawnAlarm.startPuzzleTimeoutIfNeeded(
+          sessionId,
+          PUZZLE_TIMEOUT_MS,
+          120 * 1000
+        );
+      } catch (error) {
+        console.error('Unable to start puzzle:', error);
+        Alert.alert(
+          'Alarm error',
+          'Unable to start the puzzle countdown.'
+        );
       }
     };
 
@@ -114,7 +102,6 @@ export default function App() {
   ) => {
     try {
       const id = Date.now().toString();
-      let notificationId = null;
 
       const {hour, minute} = convertTo24Hour(timeString);
 
@@ -145,28 +132,24 @@ export default function App() {
           );
       }
 
-      if (Platform.OS === 'android') {
-          const exactAlarmGranted = await prepareAlarmPermissions();
+      const exactAlarmGranted = await prepareAlarmPermissions();
 
-          if (!exactAlarmGranted) {
-              throw new Error(
-                  'Exact alarm permission is required.'
-              );
-          }
-
-          DawnAlarm.scheduleDailyAlarm(
-              hour,
-              minute,
-              id,
-              daysToSchedule,
-              dateMillis,
-              alarmName,
-              soundId || 'alarm'
+      if (!exactAlarmGranted) {
+          throw new Error(
+              'Exact alarm permission is required.'
           );
-      } else {
-          // Existing iOS scheduling; we'll update this separately.
-          notificationId = await scheduleDailyAlarm(timeString, id);
       }
+
+      await DawnAlarm.scheduleDailyAlarm(
+          hour,
+          minute,
+          id,
+          daysToSchedule,
+          dateMillis ?? null,
+          alarmName,
+          soundId || 'alarm',
+          alarmVolume
+      );
 
       const newAlarm = {
           id,
@@ -175,8 +158,7 @@ export default function App() {
           type: alarmType,
           date: selectedDate.toISOString(),
           days: daysToSchedule,
-          soundId: soundId || 'alarm',
-          notificationId
+          soundId: soundId || 'alarm'
       };
 
       setAlarms(previous => [...previous, newAlarm]);
@@ -191,13 +173,7 @@ export default function App() {
 
   const handleDeleteAlarm = async (alarmId) => {
     try {
-      const alarm = alarms.find(item => item.id === alarmId);
-
-      if (Platform.OS === 'android') {
-        DawnAlarm.cancelScheduledAlarm(alarmId);
-      } else if (alarm?.notificationId) {
-        await cancelAlarm(alarm.notificationId);
-      }
+      await DawnAlarm.cancelScheduledAlarm(alarmId);
 
       setAlarms(previous =>
         previous.filter(item => item.id !== alarmId)
@@ -206,23 +182,6 @@ export default function App() {
       Alert.alert('Unable to delete alarm.', error.message);
     }
   };
-
-  // Existing Expo notification navigation (primarily for iOS).
-  useEffect(() => {
-    const lastResponse = Notifications.getLastNotificationResponse();
-
-    if (lastResponse) {
-      setCurrentScreen('Test');
-      Notifications.clearLastNotificationResponse();
-    }
-
-    const subscription =
-      Notifications.addNotificationResponseReceivedListener(() => {
-        setCurrentScreen('Test');
-      });
-
-    return () => subscription.remove();
-  }, []);
 
   useEffect(() => {
     const loadAlarms = async () => {
@@ -261,9 +220,57 @@ export default function App() {
     }
   }, []);
 
+  useEffect(() => {
+    const loadSettings = async () => {
+      try {
+          const savedSettings = await AsyncStorage.getItem('settings');
+
+          if (savedSettings !== null) {
+              const parsedSettings = JSON.parse(savedSettings);
+
+              if (typeof parsedSettings.is24Hour === 'boolean') {
+                  setIs24Hour(parsedSettings.is24Hour);
+              }
+
+              if (typeof parsedSettings.alarmVolume === 'number') {
+                setAlarmVolume(
+                    Math.max(0, Math.min(1, parsedSettings.alarmVolume))
+                );
+              }
+          }
+      } catch (error) {
+          console.error('Error loading settings:', error);
+      } finally {
+          setSettingsLoaded(true);
+      }
+    };
+
+    loadSettings();
+  }, []);
+
+  useEffect(() => {
+    if (!settingsLoaded) return;
+
+    const saveSettings = async () => {
+      try {
+          await AsyncStorage.setItem(
+              'settings',
+              JSON.stringify({
+                  is24Hour: is24Hour,
+                  alarmVolume: alarmVolume
+              })
+          );
+      } catch (error) {
+          console.error('Error saving settings:', error);
+      }
+    };
+
+    saveSettings();
+  }, [is24Hour, alarmVolume, settingsLoaded]);
+
   const handleDismissAlarm = () => {
     try {
-      if (Platform.OS === 'android' && currentSessionId) {
+      if (currentSessionId) {
         DawnAlarm.dismissAlarm(currentSessionId);
       }
 
@@ -276,7 +283,7 @@ export default function App() {
 
   const handleTryAgain = () => {
     try {
-      if (Platform.OS === 'android' && currentSessionId) {
+      if (currentSessionId) {
         DawnAlarm.pauseAlarmForPuzzle(
           currentSessionId,
           120 * 1000
@@ -296,14 +303,15 @@ export default function App() {
 
       <SafeAreaView style={{flex: 1, backgroundColor: '#000000'}}>
         {currentScreen === 'Home' && (
-          <WelcomeScreen onNavigate={setCurrentScreen} />
+          <WelcomeScreen
+            onNavigate={setCurrentScreen}
+            is24Hour={is24Hour}
+          />
         )}
 
         {currentScreen === 'Test' && (
           <TestScreen
             onNavigate={setCurrentScreen}
-            is24Hour={is24Hour}
-            setIs24Hour={setIs24Hour}
             alarms={alarms}
             onNewAlarm={handleNewAlarm}
             onDeleteAlarm={handleDeleteAlarm}
@@ -315,6 +323,16 @@ export default function App() {
             sessionId={currentSessionId}
             onDismiss={handleDismissAlarm}
             onTryAgain={handleTryAgain}
+          />
+        )}
+
+        {currentScreen === 'Settings' && (
+          <Settings
+            onNavigate={setCurrentScreen}
+            is24Hour={is24Hour}
+            setIs24Hour={setIs24Hour}
+            alarmVolume={alarmVolume}
+            setAlarmVolume={setAlarmVolume}
           />
         )}
 

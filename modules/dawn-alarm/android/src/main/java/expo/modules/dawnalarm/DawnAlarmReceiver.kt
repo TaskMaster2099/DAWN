@@ -11,6 +11,8 @@ class DawnAlarmReceiver : BroadcastReceiver() {
         val alarmId = intent?.getStringExtra("alarmId") ?: return
         val alarmName = intent?.getStringExtra("alarmName") ?: "Alarm"
         val soundId = intent.getStringExtra("soundId") ?: "alarm"
+        val alarmVolume = intent.getFloatExtra("alarmVolume", 1.0f)
+            .coerceIn(0.0f, 1.0f)
         val hour = intent.getIntExtra("hour", -1)
         val minute = intent.getIntExtra("minute", -1)
         val days = intent.getIntArrayExtra("days") ?: intArrayOf()
@@ -32,6 +34,7 @@ class DawnAlarmReceiver : BroadcastReceiver() {
             putExtra("isNewSession", session.isNewSession)
             putExtra("alarmName", alarmName)
             putExtra("soundId", soundId)
+            putExtra("alarmVolume", alarmVolume)
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -53,7 +56,8 @@ class DawnAlarmReceiver : BroadcastReceiver() {
                 minute,
                 days,
                 alarmName,
-                soundId
+                soundId,
+                alarmVolume
             )
         }
     }

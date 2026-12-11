@@ -2,7 +2,7 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
 declare class DawnAlarmModule extends NativeModule<{}> {
-  // Basic testing
+  // Testing
   hello(): string;
   startAlarm(): void;
   stopAlarm(): void;
@@ -36,8 +36,9 @@ declare class DawnAlarmModule extends NativeModule<{}> {
     days: number[],
     dateMillis: number | null,
     alarmName: string,
-    soundId: string
-  ): void;
+    soundId: string,
+    alarmVolume: number
+  ): Promise<void>;
 
   cancelScheduledAlarm(alarmId: string): void;
 }

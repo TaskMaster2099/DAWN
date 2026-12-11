@@ -20,6 +20,7 @@ class DawnAlarmService : Service() {
     private var currentSessionId: String? = null
     private var currentAlarmName: String = "Alarm"
     private var currentSoundId: String = "alarm"
+    private var alarmVolume: Float = 1.0f
 
     companion object {
         const val CHANNEL_ID = "dawn-active-alarm-v2"
@@ -83,6 +84,9 @@ class DawnAlarmService : Service() {
             
             currentSoundId =
                 intent.getStringExtra("soundId") ?: "alarm"
+            
+            alarmVolume = intent.getFloatExtra("alarmVolume", 1.0f)
+                .coerceIn(0.0f, 1.0f)
 
             if (incomingSessionId != null) {
                 currentSessionId = incomingSessionId
@@ -177,7 +181,7 @@ class DawnAlarmService : Service() {
             } else {
                 mediaPlayer?.apply {
                     isLooping = true
-                    setVolume(1.0f, 1.0f)
+                    setVolume(alarmVolume, alarmVolume)
                     start()
                 }
 

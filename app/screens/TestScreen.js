@@ -8,14 +8,11 @@ import {
     FlatList
 } from 'react-native';
 
-import Clock from './Clock';
 import Alarm from './Alarm';
 
 // Screen that allows users to see the clock and set alarms
 function TestScreen({
     onNavigate,
-    is24Hour,
-    setIs24Hour,
     alarms,
     onNewAlarm,
     onDeleteAlarm
@@ -29,10 +26,6 @@ function TestScreen({
         onNavigate('Home')
     };
 
-    const handle24Hour = () => {
-        setIs24Hour(!is24Hour)
-    };
-
     const handleAddAlarm = () => {
         setShowAlarm(true)
     };
@@ -40,7 +33,6 @@ function TestScreen({
     // Screen rendering
     return (
         <View style={styles.container}>
-            <Clock use24Hour={is24Hour}/>
             <Pressable
                 onPress={handleAddAlarm}
                 style={({pressed}) => [
@@ -58,15 +50,6 @@ function TestScreen({
                 ]}
             >
                 <Text style={styles.closeText}>Back</Text>
-            </Pressable>
-            <Pressable
-                onPress={handle24Hour}
-                style={({pressed}) => [
-                    styles.settingsIcon,
-                    {backgroundColor: pressed ? '#a2383d' : '#fc5c65'}
-                ]}
-            >
-                <Text style={styles.settingsText}>24-Hour</Text>
             </Pressable>
 
             {showAlarm && <Alarm setShowAlarm={setShowAlarm} onNewAlarm={onNewAlarm}/>}
@@ -129,7 +112,7 @@ const styles = StyleSheet.create({
     alarmsListContainer: {
         flex: 1,
         width: '80%',
-        marginTop: 25,
+        marginTop: 20,
         alignItems: 'center',
         backgroundColor: '#000000'
     },
@@ -174,7 +157,7 @@ const styles = StyleSheet.create({
     alarmIcon: {
         width: 120,
         height: 40,
-        marginTop: 25,
+        marginTop: 100,
         justifyContent: 'center',
         alignItems: 'center',
         borderRadius: 10,
@@ -199,21 +182,6 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
         fontSize: 20
     },
-    settingsIcon: {
-        width: 100,
-        height: 40,
-        position: 'absolute',
-        top: 20,
-        right: 20,
-        justifyContent: 'center',
-        alignItems: 'center',
-        borderRadius: 10
-    },
-    settingsText: {
-        color: '#fff',
-        fontWeight: 'bold',
-        fontSize: 20
-    }
 })
 
 export default TestScreen;

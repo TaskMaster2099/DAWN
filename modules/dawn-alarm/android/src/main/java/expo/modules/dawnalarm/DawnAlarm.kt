@@ -176,14 +176,15 @@ class DawnAlarm : Module() {
 
         // DAILY ALARM SCHEDULING
 
-        Function("scheduleDailyAlarm") {
+        AsyncFunction("scheduleDailyAlarm") {
             hour: Int,
             minute: Int,
             alarmId: String,
             days: List<Int>,
             dateMillis: Double?,
             alarmName: String,
-            soundId: String ->
+            soundId: String,
+            alarmVolume: Double ->
 
             val context = appContext.reactContext
                 ?: throw Exception("React context is unavailable")
@@ -196,7 +197,8 @@ class DawnAlarm : Module() {
                 days.toIntArray(),
                 dateMillis?.toLong(),
                 alarmName,
-                soundId
+                soundId,
+                alarmVolume.coerceIn(0.0, 1.0).toFloat()
             )
 
             Unit

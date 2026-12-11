@@ -52,7 +52,6 @@ const styles = StyleSheet.create({
     container: {
         alignItems: 'center',
         justifyContent: 'flex-start',
-        marginTop: 100
     },
     dateText: {
         fontSize: 20,
@@ -61,7 +60,7 @@ const styles = StyleSheet.create({
         letterSpacing: 1
     },
     timeText: {
-        fontSize: 30,
+        fontSize: 50,
         fontWeight: 'bold',
         color: '#fff'
     }
